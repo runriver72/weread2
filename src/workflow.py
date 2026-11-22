@@ -98,6 +98,7 @@ def _select_files(file_type: str) -> list[Path]:
         key=lambda path: path.name.lower(),
     )
     if not files:
+        
         print(f"目录 {DATA_DIR} 中没有 {', '.join(extensions)} 类型的文件。")
         return []
 
@@ -171,17 +172,6 @@ def convert_selected_json_to_md() -> None:
     highlights = api.load_from_json(json_file)
     api.export_to_md(highlights, markdown_file)
     print(f"已保存 Markdown 文件到 {markdown_file}")
-
-
-def remove_background_selected_jpg() -> None:
-    """Remove the background from a user-selected JPG|PNG file."""
-    jpg_file = _select_file("jpg,png")
-    if jpg_file is None:
-        print("未选择 JPG 或 PNG 文件。")
-        return
-
-    output_file = ToolsAPI.remove_background_v3(str(jpg_file))
-    print(f"已保存背景透明 PNG 到 {output_file}")
 
 
 def merge_json_markdown() -> None:
@@ -324,6 +314,37 @@ def get_book_id_by_title() -> None:
 
 
 
+def remove_background_selected_jpg() -> None:
+    """Remove the background from selected JPG|PNG files."""
+    jpg_files = _select_files("jpg,png")
+    if not jpg_files:
+        print("未选择 JPG 或 PNG 文件。")
+        return
+
+    for jpg_file in jpg_files:
+        output_file = ToolsAPI.remove_background_v3(jpg_file)
+        print(f"已保存背景透明 PNG 到 {output_file}")
+
+
+def resize_selected_image() -> None:
+    """选择多个图片文件并按指定宽度等比例缩放。"""
+    image_files = _select_files("jpg,png")
+    if not image_files:
+        print("未选择 JPG 或 PNG 图片文件。")
+        return
+
+    width_input = input("请输入图片宽度（像素）：").strip()
+    if not width_input.isdecimal() or int(width_input) <= 0:
+        print("图片宽度必须是大于 0 的整数。")
+        return
+
+    width = int(width_input)
+    for image_file in image_files:
+        output_file = ToolsAPI.resize_image(image_file, width)
+        print(f"已保存缩放后的图片到 {output_file}")
+
+
+
 @dataclass(frozen=True)
 class Action:
     """Menu item paired with the function it triggers."""
@@ -353,6 +374,7 @@ def _build_actions() -> list[Action]:
         Action("10", "转换一个JSON文件为Markdown文件", convert_selected_json_to_md),
         Action("11", "合并多个JSON文件为Markdown文件", merge_json_markdown),
         Action("12", "选择一个图片文件并去除背景保存为PNG", remove_background_selected_jpg),
+        Action("13", "调整图片尺寸", resize_selected_image),
         Action("0", "退出"),
     ]
 

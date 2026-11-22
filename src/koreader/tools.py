@@ -10,7 +10,35 @@ from pathlib import Path
 
 class ToolsAPI:
     @staticmethod
-    def remove_background_v3(filename: str) -> str:
+    def resize_image(filename: Path, width: int) -> str:
+        """按指定宽度等比例缩放图片，并保存为单独的结果文件。"""
+        if not isinstance(filename, Path):
+            raise TypeError("filename 必须是 pathlib.Path")
+        if not isinstance(width, int) or isinstance(width, bool) or width <= 0:
+            raise ValueError("width 必须是大于 0 的整数")
+
+        from PIL import Image
+
+        output_path = filename.with_name(
+            "{}_resized{}".format(filename.stem, filename.suffix)
+        )
+        with Image.open(filename) as image:
+            original_width, original_height = image.size
+            if original_width <= 0:
+                raise ValueError("图片宽度必须大于 0")
+
+            height = round(original_height * width / original_width)
+            height = max(1, height)
+            resized = image.resize(
+                (width, height),
+                resample=Image.Resampling.LANCZOS,
+            )
+            resized.save(output_path)
+
+        return str(output_path)
+
+    @staticmethod
+    def remove_background_v3(filename: Path) -> str:
         """使用本地预训练模型去除背景，并保存为透明 PNG。"""
         from PIL import Image
 
@@ -23,7 +51,10 @@ class ToolsAPI:
                 '此方法需要 rembg，请运行 `uv add "rembg[cpu]"` 安装。'
             ) from exc
 
-        input_path = Path(filename)
+        if not isinstance(filename, Path):
+            raise TypeError("filename 必须是 pathlib.Path")
+
+        input_path = filename
         with Image.open(input_path) as image:
             result = remove(image.convert("RGBA"))
 

@@ -12,6 +12,24 @@ from koreader import ToolsAPI
 
 
 class ToolsAPITests(unittest.TestCase):
+    def test_resize_image_keeps_aspect_ratio_without_overwriting_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "photo.jpg"
+            Image.new("RGB", (400, 200), (20, 40, 220)).save(input_path)
+
+            output_path = Path(
+                ToolsAPI.resize_image(input_path, 100)
+            )
+
+            with Image.open(output_path) as output_image:
+                size = output_image.size
+            with Image.open(input_path) as original_image:
+                original_size = original_image.size
+
+        self.assertEqual(output_path.name, "photo_resized.jpg")
+        self.assertEqual(size, (100, 50))
+        self.assertEqual(original_size, (400, 200))
+
     def test_remove_background_v3_uses_model_and_saves_transparent_png(self):
         with tempfile.TemporaryDirectory() as directory:
             input_path = Path(directory) / "subject.jpg"
@@ -22,7 +40,7 @@ class ToolsAPITests(unittest.TestCase):
 
             with patch.dict(sys.modules, {"rembg": rembg_module}):
                 output_path = Path(
-                    ToolsAPI.remove_background_v3(str(input_path))
+                    ToolsAPI.remove_background_v3(input_path)
                 )
 
             with Image.open(output_path) as output_image:

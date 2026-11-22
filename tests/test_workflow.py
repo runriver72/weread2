@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from workflow import (
     ACTIONS,
@@ -21,12 +21,45 @@ from workflow import (
     get_book_id_by_title,
     main,
     remove_background_selected_jpg,
+    resize_selected_image,
     _select_file,
     _select_files,
 )
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_resize_selected_image_resizes_selected_files(self):
+        image_files = [Path("data") / "cover.jpg", Path("data") / "photo.png"]
+        output_files = [
+            str(Path("data") / "cover_resized.jpg"),
+            str(Path("data") / "photo_resized.png"),
+        ]
+        with (
+            patch("workflow._select_files", return_value=image_files) as select_files,
+            patch("builtins.input", return_value="800"),
+            patch("workflow.ToolsAPI.resize_image", side_effect=output_files) as resize,
+            patch("builtins.print"),
+        ):
+            resize_selected_image()
+
+        select_files.assert_called_once_with("jpg,png")
+        self.assertEqual(
+            resize.call_args_list,
+            [call(image_files[0], 800), call(image_files[1], 800)],
+        )
+
+    def test_resize_selected_image_does_nothing_without_selection(self):
+        with (
+            patch("workflow._select_files", return_value=[]),
+            patch("builtins.input") as width_input,
+            patch("workflow.ToolsAPI.resize_image") as resize,
+            patch("builtins.print"),
+        ):
+            resize_selected_image()
+
+        width_input.assert_not_called()
+        resize.assert_not_called()
+
     def test_export_recent_highlights_filters_incremental_file_and_names_output(self):
         fixed_today = datetime(2026, 11, 3)
         highlights = [{"timestamp": "2026-11-02 12:00:00", "content": "划线"}]
@@ -186,23 +219,32 @@ class WorkflowTests(unittest.TestCase):
 
         api_class.assert_not_called()
 
-    def test_remove_background_selected_jpg_converts_selected_file(self):
-        jpg_file = Path("data") / "cover.jpg"
-        output_file = str(Path("data") / "cover_grabcut.png")
+    def test_remove_background_selected_jpg_converts_selected_files(self):
+        jpg_files = [Path("data") / "cover.jpg", Path("data") / "photo.png"]
+        output_files = [
+            str(Path("data") / "cover_rembg.png"),
+            str(Path("data") / "photo_rembg.png"),
+        ]
         with (
-            patch("workflow._select_file", return_value=jpg_file) as select_file,
-            patch("workflow.ToolsAPI.remove_background", return_value=output_file) as remove_background,
+            patch("workflow._select_files", return_value=jpg_files) as select_files,
+            patch(
+                "workflow.ToolsAPI.remove_background_v3",
+                side_effect=output_files,
+            ) as remove_background,
             patch("builtins.print"),
         ):
             remove_background_selected_jpg()
 
-        select_file.assert_called_once_with("jpg")
-        remove_background.assert_called_once_with(str(jpg_file))
+        select_files.assert_called_once_with("jpg,png")
+        self.assertEqual(
+            remove_background.call_args_list,
+            [call(jpg_files[0]), call(jpg_files[1])],
+        )
 
     def test_remove_background_selected_jpg_does_nothing_without_selection(self):
         with (
-            patch("workflow._select_file", return_value=None),
-            patch("workflow.ToolsAPI.remove_background") as remove_background,
+            patch("workflow._select_files", return_value=[]),
+            patch("workflow.ToolsAPI.remove_background_v3") as remove_background,
             patch("builtins.print"),
         ):
             remove_background_selected_jpg()
@@ -351,6 +393,10 @@ class WorkflowTests(unittest.TestCase):
     def test_remove_background_is_available_from_menu(self):
         action = next(action for action in ACTIONS if action.key == "12")
         self.assertIs(action.handler, remove_background_selected_jpg)
+
+    def test_resize_image_is_available_from_menu(self):
+        action = next(action for action in ACTIONS if action.key == "13")
+        self.assertIs(action.handler, resize_selected_image)
 
     def test_incremental_export_is_available_from_menu(self):
         incremental_action = next(action for action in ACTIONS if action.key == "8")
