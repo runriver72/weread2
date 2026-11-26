@@ -38,6 +38,31 @@ class ToolsAPI:
         return str(output_path)
 
     @staticmethod
+    def remove_color_background(filename: Path, r: int, g: int, b: int) -> str:
+        """将图片中指定的 RGB 颜色设为透明，并保存为透明 PNG。"""
+        if not isinstance(filename, Path):
+            raise TypeError("filename 必须是 pathlib.Path")
+        for value, name in ((r, "r"), (g, "g"), (b, "b")):
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise TypeError("{} 必须是 0 到 255 的整数".format(name))
+            if not 0 <= value <= 255:
+                raise ValueError("{} 必须是 0 到 255 的整数".format(name))
+
+        import numpy as np
+        from PIL import Image
+
+        output_path = filename.with_name(
+            "{}_transparent.png".format(filename.stem)
+        )
+        with Image.open(filename) as image:
+            pixels = np.array(image.convert("RGBA"))
+            matching_pixels = np.all(pixels[:, :, :3] == (r, g, b), axis=2)
+            pixels[matching_pixels, 3] = 0
+            Image.fromarray(pixels).save(output_path, "PNG")
+
+        return str(output_path)
+
+    @staticmethod
     def remove_background_v3(filename: Path) -> str:
         """使用本地预训练模型去除背景，并保存为透明 PNG。"""
         from PIL import Image

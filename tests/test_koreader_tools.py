@@ -30,6 +30,24 @@ class ToolsAPITests(unittest.TestCase):
         self.assertEqual(size, (100, 50))
         self.assertEqual(original_size, (400, 200))
 
+    def test_remove_color_background_makes_matching_rgb_transparent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "image.png"
+            image = Image.new("RGB", (2, 1))
+            image.putdata([(255, 0, 0), (0, 0, 255)])
+            image.save(input_path)
+
+            output_path = Path(
+                ToolsAPI.remove_color_background(input_path, 255, 0, 0)
+            )
+
+            with Image.open(output_path) as output_image:
+                result = np.array(output_image.convert("RGBA"))
+
+        self.assertEqual(output_path.name, "image_transparent.png")
+        self.assertEqual(result[0, 0, 3], 0)
+        self.assertEqual(tuple(result[0, 1]), (0, 0, 255, 255))
+
     def test_remove_background_v3_uses_model_and_saves_transparent_png(self):
         with tempfile.TemporaryDirectory() as directory:
             input_path = Path(directory) / "subject.jpg"
