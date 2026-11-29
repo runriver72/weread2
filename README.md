@@ -45,3 +45,6 @@ api.export_to_md(highlights, "highlights.md")
 点评会作为独立记录保留。记录按章节顺序及章节内的位置范围排序；没有具体位置的章节点评
 排在该章末尾，没有章节位置的整本书点评排在全书内容之后。书架导出包含电子书和有声书专辑；
 微信读书的划线接口仅适用于电子书。`getAll_highlights()` 获取有笔记的书籍，按接口游标分页。
+`save_to_json` 输出包含 `version`、`length` 和 `highlights` 字段的 JSON 对象，
+其中 `length` 是记录总数，版本号由 `WeReadAPI.JSON_VERSION` 指定；
+`load_from_json` 会校验文件版本后返回划线记录列表。

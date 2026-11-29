@@ -224,3 +224,38 @@ return {
 3. `parse_lua_files(self, filenames)`: 该方法将从指定的多个 Lua 文件列表中解析出划线和评论内容，并返回一个包含上述字段的列表。
 
 
+## 更改json文件的格式
+
+
+1. 在 WeReadAPI 接口中，`save_to_json` 方法保存的json文件格式为一系列数组组成的json文件。现在我希望将其更改为如下格式，以便于后续处理和使用：
+```json
+{
+    "version": "1.0",
+    "length": 2,
+    "highlights": [
+        {
+            "book_title": "书籍标题",
+            "chapter_title": "章节标题",
+            "content": "划线内容",
+            "timestamp": "2024-06-01 12:00:00",
+            "note": ["用户评论或笔记"]
+        },
+        {
+            "book_title": "书籍标题2",
+            "chapter_title": "章节标题2",
+            "content": "划线内容2",
+            "timestamp": "2024-06-01 12:00:00",
+            "note": ["用户评论或笔记2"]
+        }
+    ]
+}
+```
+
+2. 其中，version字段表示json文件的版本号，highlights字段是一个数组，包含所有的划线和评论数据。每条划线和评论数据仍然是一个字典，包含书籍标题、章节标题、划线内容、时间戳和评论内容等字段。vsersion字段的值来源于 WeReadAPI 类中的 JSON_VERSION 属性，当前值为 "1.0"。
+
+3. 对应加载json文件的load_from_json方法也需要进行相应的修改，以便能够正确地读取新的json文件格式，并返回一个包含划线和评论数据的列表。增加一个参数 `version`，用于指定要加载的json文件的版本号。如果不指定，则默认加载JSON_VERSION属性指定的版本号。如果指定的版本号与JSON_VERSION属性不一致，则抛出异常，提示不支持的版本号。
+
+4. LuaAPI 类中的 `save_to_json` 方法也需要进行相应的修改，以便能够保存新的json文件格式。版本号的值来源于 LuaAPI 类中的 JSON_VERSION 属性，当前值为 "1.0"。
+
+5. KindleAPI 类中的 `save_to_json` 方法也需要进行相应的修改，以便能够保存新的json文件格式。版本号的值来源于 KindleAPI 类中的 JSON_VERSION 属性，当前值为 "1.0"。
+

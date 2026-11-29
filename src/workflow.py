@@ -208,6 +208,7 @@ def merge_json_markdown() -> None:
     api.export_to_md(merged_highlights, output_file)
     print(f"已合并并输出到 Markdown 文件 {output_file}")
 
+
 def fetch_all_book_ids(filename: Union[str, Path]) -> list[str]:
     """Fetch all shelf books and return their IDs from the export file."""
     api = WeReadAPI()
@@ -311,7 +312,6 @@ def get_book_id_by_title() -> None:
         print(f"未找到书籍：{title}")
         return
     print(book_id)
-
 
 
 def remove_background_selected_jpg() -> None:

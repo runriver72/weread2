@@ -88,14 +88,21 @@ class LuaAPITests(unittest.TestCase):
             ],
         )
 
-    def test_save_to_json_adds_or_overrides_source_without_mutating_input(self):
+    def test_save_to_json_wraps_highlights_with_version_and_source(self):
         records = [{"content": "划线", "source": "other"}]
         with tempfile.TemporaryDirectory() as directory:
             filename = Path(directory) / "highlights.json"
             self.api.save_to_json(records, filename)
             saved = json.loads(filename.read_text(encoding="utf-8"))
 
-        self.assertEqual(saved, [{"content": "划线", "source": "lua"}])
+        self.assertEqual(
+            saved,
+            {
+                "version": self.api.JSON_VERSION,
+                "length": 1,
+                "highlights": [{"content": "划线", "source": "lua"}],
+            },
+        )
         self.assertEqual(records[0]["source"], "other")
 
 

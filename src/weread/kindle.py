@@ -12,6 +12,8 @@ from typing import Any, Iterable, Mapping, Union
 class KindleAPI:
     """Parse Kindle highlight Markdown and export WeRead-compatible records."""
 
+    JSON_VERSION = "1.0"
+
     @staticmethod
     def _front_matter(lines: list[str], filename: Union[str, Path]) -> tuple[str, int]:
         if not lines or lines[0].strip() != "---":
@@ -119,15 +121,6 @@ class KindleAPI:
         print(f"...完成分析 {filename}，共提取 {len(records)} 条记录。")
         return records
 
-    def save_to_json(
-        self,
-        highlights: Iterable[Mapping[str, Any]],
-        filename: Union[str, Path],
-    ) -> None:
-        """Save highlights to JSON, tagging each record as Kindle-sourced."""
-        records = [{**highlight, "source": "kindle"} for highlight in highlights]
-        with Path(filename).open("w", encoding="utf-8") as output:
-            json.dump(records, output, ensure_ascii=False, indent=2)
 
     def parse_kindle_mds(
         self, filenames: Iterable[Union[str, Path]]
@@ -137,3 +130,22 @@ class KindleAPI:
         for filename in filenames:
             records.extend(self.parse_kindle_md(filename))
         return records
+
+    def save_to_json(
+        self,
+        highlights: Iterable[Mapping[str, Any]],
+        filename: Union[str, Path],
+    ) -> None:
+        """Save highlights to a versioned JSON file, tagging each as Kindle-sourced."""
+        records = [{**highlight, "source": "kindle"} for highlight in highlights]
+        with Path(filename).open("w", encoding="utf-8") as output:
+            json.dump(
+                {
+                    "version": self.JSON_VERSION,
+                    "length": len(records),
+                    "highlights": records,
+                },
+                output,
+                ensure_ascii=False,
+                indent=2,
+            )

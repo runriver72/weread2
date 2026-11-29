@@ -83,14 +83,21 @@ class KindleAPITests(unittest.TestCase):
             ["11990", "11990", "second", "second"],
         )
 
-    def test_save_to_json_adds_or_overrides_source_without_mutating_input(self):
+    def test_save_to_json_wraps_highlights_with_version_and_source(self):
         records = [{"content": "highlight", "source": "other"}]
         with tempfile.TemporaryDirectory() as directory:
             filename = Path(directory) / "highlights.json"
             self.api.save_to_json(records, filename)
             saved = json.loads(filename.read_text(encoding="utf-8"))
 
-        self.assertEqual(saved, [{"content": "highlight", "source": "kindle"}])
+        self.assertEqual(
+            saved,
+            {
+                "version": self.api.JSON_VERSION,
+                "length": 1,
+                "highlights": [{"content": "highlight", "source": "kindle"}],
+            },
+        )
         self.assertEqual(records[0]["source"], "other")
 
 

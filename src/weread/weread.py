@@ -25,6 +25,8 @@ class WeReadAPI:
     PAGE_SIZE = 100
     TIMEOUT = 30
 
+    JSON_VERSION = "1.0"
+
     def __init__(self) -> None:
         self.api_key = os.environ.get("WEREAD_API_KEY")
 
@@ -484,26 +486,6 @@ class WeReadAPI:
             raise WeReadAPIError("WeRead API returned invalid shelf archive data.")
         return [dict(item) for item in archives]
 
-    def save_to_json(
-        self,
-        highlights: list[dict[str, Any]],
-        filename: Union[str, os.PathLike[str]],
-    ) -> None:
-        """Save highlights and notes to a JSON file with a 'source' field."""
-        records = [{**highlight, "source": "weread"} for highlight in highlights]
-        with Path(filename).open("w", encoding="utf-8") as output:
-            json.dump(records, output, ensure_ascii=False, indent=2)
-
-    def load_from_json(
-        self, filename: Union[str, os.PathLike[str]]
-    ) -> list[dict[str, Any]]:
-        """Load highlights and notes from a JSON file."""
-        with Path(filename).open("r", encoding="utf-8") as source:
-            data = json.load(source)
-        if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
-            raise ValueError("The JSON file must contain a list of highlight objects.")
-        return data
-
     def filter_highlights_by_date(
         self,
         highlights: Iterable[dict[str, Any]],
@@ -710,34 +692,6 @@ class WeReadAPI:
         )
         return len(merged)
 
-    def export_to_md(
-        self,
-        highlights: Iterable[Mapping[str, Any]],
-        filename: Union[str, os.PathLike[str]],
-    ) -> None:
-        """Export highlights and notes to a Markdown file with book and chapter headings."""
-        with Path(filename).open("a", encoding="utf-8") as output:
-            output.write("\n# 微信读书划线与笔记\n\n")
-            current_book: str | None = None
-            current_chapter: str | None = None
-            for item in highlights:
-                title = str(item.get("book_title") or "未命名书籍")
-                if title != current_book:
-                    book_id = str(item.get("book_id") or "无ID")
-                    output.write(f"## {title}({book_id}) \n\n")
-                    current_book = title
-                chapter_title = str(item.get("chapter_title") or "未标注章节")
-                if chapter_title != current_chapter:
-                    output.write(f"### {chapter_title}\n\n")
-                    current_chapter = chapter_title
-                kind = "点评" if item.get("record_type") == "review" else "划线"
-                output.write(f"**划线：** {item.get('content', '')}<BR>\n")
-                # if item.get("timestamp"):
-                #     output.write(f"- 时间：{item['timestamp']}\n")
-                for note in item.get("note", []):
-                    output.write(f"**评论：** {note}<BR>\n")
-                output.write("<BR>\n")
-
 
     def get_book_id_by_title(self, title: str) -> str | None:
         """Return the exact-title book ID from WeRead search results, if found."""
@@ -766,3 +720,107 @@ class WeReadAPI:
                 ):
                     return str(book_info["bookId"])
         return None
+
+
+    def save_to_json(
+        self,
+        highlights: list[dict[str, Any]],
+        filename: Union[str, os.PathLike[str]],
+    ) -> None:
+        """Save highlights and notes to a versioned JSON file."""
+        records = [{**highlight, "source": "weread"} for highlight in highlights]
+        with Path(filename).open("w", encoding="utf-8") as output:
+            json.dump(
+                {
+                    "version": self.JSON_VERSION,
+                    "length": len(records),
+                    "highlights": records,
+                },
+                output,
+                ensure_ascii=False,
+                indent=2,
+            )
+
+    def load_from_json(
+        self,
+        filename: Union[str, os.PathLike[str]],
+        version: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Load highlights and notes from a versioned JSON file."""
+        if version is not None and version != self.JSON_VERSION:
+            raise ValueError(f"Unsupported JSON version: {version}.")
+
+        with Path(filename).open("r", encoding="utf-8") as source:
+            data = json.load(source)
+        if not isinstance(data, dict):
+            raise ValueError("The JSON file must contain a versioned highlights object.")
+        file_version = data.get("version")
+        if file_version != self.JSON_VERSION:
+            raise ValueError(f"Unsupported JSON version: {file_version}.")
+        highlights = data.get("highlights")
+        if not isinstance(highlights, list) or any(
+            not isinstance(item, dict) for item in highlights
+        ):
+            raise ValueError("The JSON file must contain a list of highlight objects.")
+        return highlights
+
+
+    def export_to_md(
+        self,
+        highlights: Iterable[Mapping[str, Any]],
+        filename: Union[str, os.PathLike[str]],
+    ) -> None:
+        """Export highlights and notes to a Markdown file with book and chapter headings."""
+        with Path(filename).open("a", encoding="utf-8") as output:
+            output.write("\n# 微信读书划线与笔记\n\n")
+            current_book: str | None = None
+            current_chapter: str | None = None
+            for item in highlights:
+                title = str(item.get("book_title") or "未命名书籍")
+                if title != current_book:
+                    book_id = str(item.get("book_id") or "无ID")
+                    output.write(f"## {title}({book_id}) \n\n")
+                    current_book = title
+                chapter_title = str(item.get("chapter_title") or "未标注章节")
+                if chapter_title != current_chapter:
+                    output.write(f"### {chapter_title}\n\n")
+                    current_chapter = chapter_title
+                kind = "点评" if item.get("record_type") == "review" else "划线"
+                output.write(f"**划线：** {item.get('content', '')}<BR>\n")
+                # if item.get("timestamp"):
+                #     output.write(f"- 时间：{item['timestamp']}\n")
+                for note in item.get("note", []):
+                    output.write(f"**评论：** {note}<BR>\n")
+                output.write("<BR>\n")
+
+    def migrate_legacy_json(
+        self,
+        filename: Union[str, os.PathLike[str]],
+        output_filename: Union[str, os.PathLike[str]],
+    ) -> None:
+        """Convert a legacy JSON array to a versioned file without changing the source."""
+        source_path = Path(filename)
+        output_path = Path(output_filename)
+        if source_path.resolve() == output_path.resolve():
+            raise ValueError("The output file must be different from the legacy JSON file.")
+
+        with source_path.open("r", encoding="utf-8") as source:
+            highlights = json.load(source)
+        if not isinstance(highlights, list) or any(
+            not isinstance(item, dict) for item in highlights
+        ):
+            raise ValueError(
+                "The legacy JSON file must contain a list of highlight objects."
+            )
+
+        with output_path.open("w", encoding="utf-8") as output:
+            json.dump(
+                {
+                    "version": self.JSON_VERSION,
+                    "length": len(highlights),
+                    "highlights": highlights,
+                },
+                output,
+                ensure_ascii=False,
+                indent=2,
+            )

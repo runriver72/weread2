@@ -340,15 +340,23 @@ class WeReadAPITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "highlights.json"
             self.api.save_to_json(records, path)
+            saved = json.loads(path.read_text(encoding="utf-8"))
             loaded = self.api.load_from_json(path)
+            explicitly_loaded = self.api.load_from_json(
+                path, version=self.api.JSON_VERSION
+            )
 
+        self.assertEqual(saved["version"], self.api.JSON_VERSION)
+        self.assertEqual(saved["length"], len(records))
+        self.assertEqual(
+            saved["highlights"],
+            [{**record, "source": "weread"} for record in records],
+        )
         self.assertEqual(
             loaded,
-            [
-                {**record, "source": "weread"}
-                for record in records
-            ],
+            [{**record, "source": "weread"} for record in records],
         )
+        self.assertEqual(explicitly_loaded, loaded)
         self.assertEqual(records[0]["source"], "other")
         filtered = self.api.filter_highlights_by_date(
             loaded, "2024-06-01", "2024-06-02"
@@ -708,11 +716,78 @@ class WeReadAPITests(unittest.TestCase):
             with self.assertRaises(WeReadAPIError):
                 self.api.fetch_all_archives()
 
-    def test_load_from_json_rejects_non_list(self):
+    def test_load_from_json_rejects_non_versioned_object(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "wrong.json"
             path.write_text(json.dumps({"not": "a list"}), encoding="utf-8")
             with self.assertRaises(ValueError):
+                self.api.load_from_json(path)
+
+    def test_migrate_legacy_json_writes_versioned_copy(self):
+        records = [{"content": "摘录", "source": "other"}, {"content": "another"}]
+        with tempfile.TemporaryDirectory() as directory:
+            source_path = Path(directory) / "legacy.json"
+            output_path = Path(directory) / "versioned.json"
+            source_path.write_text(
+                json.dumps(records, ensure_ascii=False), encoding="utf-8"
+            )
+
+            self.api.migrate_legacy_json(source_path, output_path)
+
+            self.assertEqual(
+                json.loads(source_path.read_text(encoding="utf-8")), records
+            )
+            migrated = json.loads(output_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                migrated,
+                {
+                    "version": self.api.JSON_VERSION,
+                    "length": len(records),
+                    "highlights": records,
+                },
+            )
+            self.assertEqual(self.api.load_from_json(output_path), records)
+
+    def test_migrate_legacy_json_rejects_invalid_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source_path = Path(directory) / "invalid.json"
+            output_path = Path(directory) / "versioned.json"
+            source_path.write_text(json.dumps([None]), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "list of highlight objects"):
+                self.api.migrate_legacy_json(source_path, output_path)
+            self.assertFalse(output_path.exists())
+
+    def test_migrate_legacy_json_rejects_same_input_and_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.json"
+            records = [{"content": "keep original"}]
+            path.write_text(json.dumps(records), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "must be different"):
+                self.api.migrate_legacy_json(path, path)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), records)
+
+    def test_load_from_json_rejects_unsupported_versions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "wrong-version.json"
+            path.write_text(
+                json.dumps({"version": "0.9", "highlights": []}), encoding="utf-8"
+            )
+
+            with self.assertRaisesRegex(ValueError, "Unsupported JSON version: 0.9"):
+                self.api.load_from_json(path)
+            with self.assertRaisesRegex(ValueError, "Unsupported JSON version: 0.9"):
+                self.api.load_from_json(path, version="0.9")
+
+    def test_load_from_json_rejects_invalid_highlights(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid-highlights.json"
+            path.write_text(
+                json.dumps({"version": self.api.JSON_VERSION, "highlights": [None]}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "list of highlight objects"):
                 self.api.load_from_json(path)
 
 
