@@ -22,12 +22,41 @@ from workflow import (
     main,
     remove_background_selected_jpg,
     resize_selected_image,
+    print_unsynced_koreader_records,
+    print_unsynced_records,
     _select_file,
     _select_files,
 )
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_print_unsynced_records_selects_sqlite_and_delegates(self):
+        sqlite_file = Path("data") / "state.sqlite"
+        counts = {"annotations": 1, "reviews": 0, "outbox": 1, "positions": 0}
+        with (
+            patch("workflow._select_file", return_value=sqlite_file) as select_file,
+            patch("workflow.ToolsAPI.print_unsynced_records", return_value=counts) as print_records,
+        ):
+            result = print_unsynced_koreader_records()
+
+        select_file.assert_called_once_with("sqlite")
+        print_records.assert_called_once_with(sqlite_file)
+        self.assertEqual(result, counts)
+
+    def test_print_unsynced_records_does_nothing_without_selection(self):
+        with (
+            patch("workflow._select_file", return_value=None),
+            patch("workflow.ToolsAPI.print_unsynced_records") as print_records,
+            patch("builtins.print"),
+        ):
+            result = print_unsynced_records()
+
+        print_records.assert_not_called()
+        self.assertEqual(
+            result,
+            {"annotations": 0, "reviews": 0, "outbox": 0, "positions": 0},
+        )
+
     def test_resize_selected_image_resizes_selected_files(self):
         image_files = [Path("data") / "cover.jpg", Path("data") / "photo.png"]
         output_files = [

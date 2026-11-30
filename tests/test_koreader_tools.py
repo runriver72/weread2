@@ -1,7 +1,9 @@
 import sys
+import sqlite3
 import tempfile
 import types
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -12,6 +14,68 @@ from koreader import ToolsAPI
 
 
 class ToolsAPITests(unittest.TestCase):
+    def test_print_unsynced_records_reads_all_supported_tables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "state.sqlite"
+            with closing(sqlite3.connect(database)) as connection:
+                connection.executescript(
+                    """
+                    CREATE TABLE annotations (
+                        REMOTE_ID TEXT,
+                        DELETED INTEGER,
+                        BOOK_ID TEXT,
+                        DATA TEXT
+                    );
+                    CREATE TABLE reviews (
+                        REMOTE_ID TEXT,
+                        DELETED INTEGER,
+                        BOOK_ID TEXT,
+                        DATA TEXT
+                    );
+                    CREATE TABLE outbox (
+                        STATE TEXT,
+                        DATA TEXT
+                    );
+                    CREATE TABLE positions (
+                        BOOK_ID TEXT,
+                        SLOT TEXT,
+                        DATA TEXT
+                    );
+                    INSERT INTO annotations VALUES (NULL, 0, 'book-a', 'line-a');
+                    INSERT INTO annotations VALUES ('remote-a', 0, 'book-b', 'line-b');
+                    INSERT INTO reviews VALUES (NULL, 0, 'book-c', 'review-c');
+                    INSERT INTO outbox VALUES ('pending', 'outbox-data');
+                    INSERT INTO outbox VALUES ('confirmed', 'confirmed-data');
+                    INSERT INTO positions VALUES (
+                        'book-d', 'slot-d',
+                        '{"mapping":"local-only","xp":"local-xp"}'
+                    );
+                    INSERT INTO positions VALUES (
+                        'book-e', 'slot-e',
+                        '{"mapping":"synced","xp":"synced-xp"}'
+                    );
+                    """
+                )
+
+            with patch("builtins.print") as print_mock:
+                counts = ToolsAPI.print_unsynced_records(database)
+
+        printed = "\n".join(str(call.args[0]) for call in print_mock.call_args_list)
+        self.assertEqual(
+            counts,
+            {"annotations": 1, "reviews": 1, "outbox": 1, "positions": 1},
+        )
+        self.assertIn("发现annotations表中未同步的划线和评论记录：", printed)
+        self.assertIn("BOOK_ID: book-a", printed)
+        self.assertIn("DATA: line-a", printed)
+        self.assertIn("发现reviews表中未同步的划线和评论记录：", printed)
+        self.assertIn("发现outbox表中未同步的划线和评论记录：", printed)
+        self.assertIn("DATA: outbox-data", printed)
+        self.assertIn("发现positions表中未同步的划线和评论记录：", printed)
+        self.assertIn("SLOT: slot-d", printed)
+        self.assertNotIn("confirmed-data", printed)
+        self.assertNotIn("synced-xp", printed)
+
     def test_resize_image_keeps_aspect_ratio_without_overwriting_file(self):
         with tempfile.TemporaryDirectory() as directory:
             input_path = Path(directory) / "photo.jpg"

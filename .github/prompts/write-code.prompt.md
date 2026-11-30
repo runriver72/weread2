@@ -259,3 +259,62 @@ return {
 
 5. KindleAPI 类中的 `save_to_json` 方法也需要进行相应的修改，以便能够保存新的json文件格式。版本号的值来源于 KindleAPI 类中的 JSON_VERSION 属性，当前值为 "1.0"。
 
+## tools.py
+
+在tools.py的接口 ToolsAPI 中编写一个过程，用于从sqlite数据库中读取数据，并根据指定的条件打印出未同步的信息。具体要求如下：
+1. 调用 _select_file 过程从data目录下选择的sqlite数据库，比如：“state.sqlite”
+2. 对于数据库的操作，下面我就用data目录下的sqlite数据库“state.sqlite”为例，我要对其中的几个表进行操作，根据我提出的条件将对应的记录按照要求打印出来。具体要求如下：
+
+### annotations表
+对于annotations表，查找REMOTE_ID列为null，DELETED列为0的记录，然后将对应BOOK_ID和DATA列的数据直接打印出来，打印格式如下：
+```
+发现annotations表中未同步的划线和评论记录：
+BOOK_ID: <BOOK_ID的值>
+DATA: <DATA的值>
+----------------
+
+```
+
+### reviews表
+对于reviews表，查找REMOTE_ID列为null，DELETED列为0的记录，然后将对应BOOK_ID和DATA列的数据直接打印出来，打印格式如下：
+```
+发现reviews表中未同步的划线和评论记录：
+BOOK_ID: <BOOK_ID的值>
+DATA: <DATA的值>
+----------------
+
+```
+
+### outbox表
+对于outbox表，STATE列不是"confirmed"，列出DATA,打印格式如下：
+```
+发现outbox表中未同步的划线和评论记录：
+DATA: <DATA的值>
+----------------
+
+```
+
+### positions表
+对于positions表，DATA列中包含了字典类型数据，示例如下：
+```
+{
+    "bookVersion":1656119032,
+    "chapterUid":10,
+    "mapping":"local-only",
+    "file":"./wereader-cloud/fadbc697193928d1168d0482/0c70ce7e27c6c985363515be/7089169423008123eb0a10d1.epub",
+    "updated":1795771127,"xp":"/body/DocFragment/body/h1/span[1]/span/text().0",
+    "chapterIdx":10,"dom_version":20240114
+}
+```
+
+每条记录的字段可能有差异，但是查找包含字段“mapping”且值为“local-only”的记录，然后将对应BOOK_ID、SLOT和DATA列的数据直接打印出来，打印格式如下：
+```
+发现positions表中未同步的划线和评论记录：
+BOOK_ID: <BOOK_ID的值> 
+SLOT: <SLOT的值>
+DATA: <DATA的值>
+----------------
+
+```
+
+

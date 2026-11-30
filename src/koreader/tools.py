@@ -5,6 +5,8 @@
 """
 
 
+import json
+import sqlite3
 from pathlib import Path
 
 
@@ -88,3 +90,106 @@ class ToolsAPI:
         )
         result.convert("RGBA").save(output_path, "PNG")   # "LA" 可以试试是否为 灰度+透明 ？
         return str(output_path)
+
+    @staticmethod
+    def print_unsynced_records(filename: Path) -> dict[str, int]:
+        """Print unsynchronized KOReader records from a SQLite database."""
+        if not isinstance(filename, Path):
+            raise TypeError("filename 必须是 pathlib.Path")
+        if not filename.is_file():
+            raise FileNotFoundError("SQLite 数据库文件不存在：{}".format(filename))
+
+        counts = {
+            "annotations": 0,
+            "reviews": 0,
+            "outbox": 0,
+            "positions": 0,
+        }
+
+        connection = sqlite3.connect(filename)
+        try:
+            cursor = connection.cursor()
+
+            try:
+                cursor.execute(
+                    "SELECT BOOK_ID, DATA FROM annotations "
+                    "WHERE REMOTE_ID IS NULL AND DELETED = 0"
+                )
+                annotation_rows = cursor.fetchall()
+            except sqlite3.OperationalError:
+                annotation_rows = []
+            if annotation_rows:
+                print("\n\n发现annotations表中未同步的划线和评论记录：")
+                for book_id, data in annotation_rows:
+                    print("BOOK_ID: {}".format(book_id))
+                    print("DATA: {}".format(data))
+                    print("----------------")
+                counts["annotations"] = len(annotation_rows)
+
+            try:
+                cursor.execute(
+                    "SELECT BOOK_ID, DATA FROM reviews "
+                    "WHERE REMOTE_ID IS NULL AND DELETED = 0"
+                )
+                review_rows = cursor.fetchall()
+            except sqlite3.OperationalError:
+                review_rows = []
+            if review_rows:
+                print("\n\n发现reviews表中未同步的划线和评论记录：")
+                for book_id, data in review_rows:
+                    print("BOOK_ID: {}".format(book_id))
+                    print("DATA: {}".format(data))
+                    print("----------------")
+                counts["reviews"] = len(review_rows)
+
+            try:
+                cursor.execute(
+                    "SELECT DATA FROM outbox "
+                    "WHERE STATE IS NULL OR STATE != 'confirmed'"
+                )
+                outbox_rows = cursor.fetchall()
+            except sqlite3.OperationalError:
+                outbox_rows = []
+            if outbox_rows:
+                print("\n\n发现outbox表中未同步的划线和评论记录：")
+                for (data,) in outbox_rows:
+                    print("DATA: {}".format(data))
+                    print("----------------")
+                counts["outbox"] = len(outbox_rows)
+
+            try:
+                cursor.execute("SELECT BOOK_ID, SLOT, DATA FROM positions")
+                position_rows = cursor.fetchall()
+            except sqlite3.OperationalError:
+                position_rows = []
+            local_positions = []
+            for book_id, slot, data in position_rows:
+                parsed_data = data
+                if isinstance(data, bytes):
+                    try:
+                        parsed_data = data.decode("utf-8")
+                    except UnicodeDecodeError:
+                        continue
+                if isinstance(parsed_data, str):
+                    try:
+                        parsed_data = json.loads(parsed_data)
+                    except (json.JSONDecodeError, TypeError):
+                        continue
+                if (
+                    isinstance(parsed_data, dict)
+                    and parsed_data.get("mapping") == "local-only"
+                ):
+                    local_positions.append((book_id, slot, data))
+
+            if local_positions:
+                print("\n\n发现positions表中未同步的划线和评论记录：")
+                for book_id, slot, data in local_positions:
+                    print("BOOK_ID: {}".format(book_id))
+                    print("SLOT: {}".format(slot))
+                    print("DATA: {}".format(data))
+                    print("----------------")
+                counts["positions"] = len(local_positions)
+        finally:
+            connection.close()
+
+        return counts

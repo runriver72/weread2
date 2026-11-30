@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import csv
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -344,6 +343,15 @@ def resize_selected_image() -> None:
         print(f"已保存缩放后的图片到 {output_file}")
 
 
+def print_unsynced_koreader_records() -> dict[str, int]:
+    """选择 SQLite 数据库并打印其中未同步的 KOReader 记录。"""
+    sqlite_file = _select_file("sqlite")
+    if sqlite_file is None:
+        print("未选择 SQLite 数据库文件。")
+        return {"annotations": 0, "reviews": 0, "outbox": 0, "positions": 0}
+    return ToolsAPI.print_unsynced_records(sqlite_file)
+
+
 
 @dataclass(frozen=True)
 class Action:
@@ -375,6 +383,7 @@ def _build_actions() -> list[Action]:
         Action("11", "合并多个JSON文件为Markdown文件", merge_json_markdown),
         Action("12", "选择一个图片文件并去除背景保存为PNG", remove_background_selected_jpg),
         Action("13", "调整图片尺寸", resize_selected_image),
+        Action("14", "查看 KOReader SQLite 数据库中的未同步记录", print_unsynced_koreader_records),
         Action("0", "退出"),
     ]
 
@@ -411,6 +420,8 @@ def main() -> None:
             action.handler()
         except Exception as exc:
             print(f"执行选项 {choice} 时发生错误：{exc}")
+
+        input("按回车键继续...")
 
 
 if __name__ == "__main__":
